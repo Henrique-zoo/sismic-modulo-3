@@ -1,0 +1,41 @@
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local editor/workspace settings
+.theia/
+.vscode/
+.clangd
+**/.settings/*.pref
+**/.settings/*.prefs
+
+# Code Composer Studio / Eclipse generated output
+**/Debug/
+**/Release/
+**/.metadata/
+**/targetConfigs/readme.txt
+
+# TI/MSP430 and C build artifacts
+*.obj
+*.o
+*.d
+*.d_raw
+*.pp
+*.out
+*.elf
+*.hex
+*.map
+*.lst
+*.su
+
+# Archives and generated libraries
+*.a
+*.lib
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
