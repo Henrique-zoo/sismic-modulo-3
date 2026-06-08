@@ -9,7 +9,7 @@ void main(void) {
     
     I2cHandle handle;
     I2cConfig config;
-    uint8_t addr, lcd_addr;
+    uint8_t addr;
     I2cResult i2c_result;
     LCDResult lcd_result;
 
@@ -40,8 +40,6 @@ void main(void) {
     
     lcd_result = lcd_init(&handle, addr);
     if (lcd_result != LCD_OK) return;
-
-    while (lcd_read_busy_flag(&handle, addr, &lcd_addr) != LCD_OK);
 
     lcd_result = lcd_configure_display(
         &handle,
