@@ -78,11 +78,12 @@ LCDResult lcd_write_char(const I2cHandle *handle, uint8_t addr, char character) 
  * @return Outro LCDResult convertido a partir de erro da i2c_lib.
  */
 LCDResult lcd_write_nibble(const I2cHandle *handle, uint8_t addr, uint8_t nibble) {
+    uint8_t msg;
     if (addr != LCD_ADDR_0 && addr != LCD_ADDR_1) {
         return LCD_ERROR(LCD_ERROR_INVALID_ADDRESS);
     }
 
-    uint8_t msg = ((nibble & 0x0F) << 4) | RS | BACKLIGHT;
+    msg = ((nibble & 0x0F) << 4) | RS | BACKLIGHT;
 
     return lcd_pulse_enable(handle, addr, msg);
 }
