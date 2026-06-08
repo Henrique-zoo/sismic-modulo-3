@@ -8,7 +8,7 @@
 static I2cResult send_b0(const I2cConfig *, uint16_t, uint8_t);
 static I2cResult send_b1(const I2cConfig *, uint16_t, uint8_t);
 static I2cResult send_b0_polling(uint16_t, uint8_t);
-static I2cResult send_b0_interrupt(const I2cConfig *config, uint16_t, uint8_t);
+static I2cResult send_b0_interrupt(const I2cConfig *, uint16_t, uint8_t);
 
 /**
  * @brief Envia um byte para um slave I2C.
@@ -18,7 +18,7 @@ static I2cResult send_b0_interrupt(const I2cConfig *config, uint16_t, uint8_t);
  *
  * @param handle Ponteiro para um handle I2C inicializado.
  * @param addr Endereço do slave de destino.
- * @param byte Byte que será transmitido.
+ * @param byte Ponteiro para o byte que será transmitido.
  *
  * @return I2C_OK se o byte foi enviado com STOP concluído.
  * @return I2C_ERROR_NACK se o slave não reconhecer a transação.
@@ -61,7 +61,7 @@ I2cResult i2c_send(const I2cHandle *handle, uint16_t addr, uint8_t byte) {
  *
  * @param config Ponteiro para a configuração ativa.
  * @param addr Endereço do slave de destino.
- * @param byte Byte que será transmitido.
+ * @param byte Ponteiro para o byte que será transmitido.
  *
  * @return I2C_OK se o envio foi concluído.
  * @return I2C_ERROR_NOT_IMPLEMENTED se o modo por interrupção ainda não existir.
@@ -89,7 +89,7 @@ static I2cResult send_b0(const I2cConfig *config, uint16_t addr, uint8_t byte) {
  * byte em UCB0TXBUF e finaliza com STOP.
  *
  * @param addr Endereço do slave de destino.
- * @param byte Byte que será transmitido.
+ * @param byte Ponteiro para o byte que será transmitido.
  *
  * @return I2C_OK se o envio terminou sem NACK.
  * @return I2C_ERROR_NACK se o slave não reconhecer endereço ou dado.
@@ -97,40 +97,41 @@ static I2cResult send_b0(const I2cConfig *config, uint16_t addr, uint8_t byte) {
 static I2cResult send_b0_polling(uint16_t addr, uint8_t byte) {
     while (UCB0STAT & UCBBUSY);
 
-    UCB0I2CSA = addr;
+    UCB0I2CSA = addr;               // CSA[7..1] = addr e CSA[0] = RW
     UCB0IFG &= ~UCNACKIFG;
 
-    UCB0CTL1 |= UCTR | UCTXSTT;
+    UCB0CTL1 |= UCTR | UCTXSTT;     // Vira transmissor e pede transmissão do START
+    
+    UCB0TXBUF = byte;               // Escreve o byte no buffer de tranmissão
 
-    while (!(UCB0IFG & UCTXIFG)) {
-        if (UCB0IFG & UCNACKIFG) {
-            UCB0CTL1 |= UCTXSTP;
-            while (UCB0CTL1 & UCTXSTP);
+    while (
+        !(UCB0IFG & UCTXIFG)    &&  // Espera o buffer esvaziar
+        !(UCB0IFG & UCNACKIFG)      // ou a flag do NACK
+    );
 
-            UCB0IFG &= ~UCNACKIFG;
-            return I2C_ERROR_NACK;
-        }
-    }
+    if (UCB0IFG & UCNACKIFG) {      // Se a resposta foi NACK
+        UCB0CTL1 |= UCTXSTP;        // Envia o STOP
+        while (UCB0CTL1 & UCTXSTP); // Espera chegar no receptor
 
-    UCB0TXBUF = byte;
-
-    while (UCB0CTL1 & UCTXSTT) {
-        if (UCB0IFG & UCNACKIFG) {
-            UCB0CTL1 |= UCTXSTP;
-            while (UCB0CTL1 & UCTXSTP);
-
-            UCB0IFG &= ~UCNACKIFG;
-            return I2C_ERROR_NACK;
-        }
-    }
-
-    UCB0CTL1 |= UCTXSTP;        // Pede o STOP
-    while (UCB0CTL1 & UCTXSTP); // Espera enviar o STOP
-
-    if (UCB0IFG & UCNACKIFG) {
         UCB0IFG &= ~UCNACKIFG;
-        return I2C_ERROR_NACK;
+        return I2C_ERROR_NACK;      // Retorna erro de NACK
     }
+
+    while (
+        !(UCB0IFG & UCTXIFG)    &&  // Espera o buffer esvaziar (recebeu ACK e enviou o byte)
+        !(UCB0IFG & UCNACKIFG)      // ou a flag do NACK
+    );
+
+    if (UCB0IFG & UCNACKIFG) {      // Se a resposta foi NACK
+        UCB0CTL1 |= UCTXSTP;        // Envia o STOP
+        while (UCB0CTL1 & UCTXSTP); // Espera chegar no receptor
+
+        UCB0IFG &= ~UCNACKIFG;
+        return I2C_ERROR_NACK;      // Retorna erro de NACK
+    }
+    // Se a reposta foi ACK
+    UCB0CTL1 |= UCTXSTP;            // Envia o STOP
+    while (UCB0CTL1 & UCTXSTP);     // Espera ele chegar
 
     return I2C_OK;
 }
@@ -143,7 +144,7 @@ static I2cResult send_b0_polling(uint16_t addr, uint8_t byte) {
  *
  * @param config Configuração ativa do módulo.
  * @param addr Endereço do slave de destino.
- * @param byte Byte que seria transmitido.
+ * @param byte Ponteiro para o byte que seria transmitido.
  *
  * @return I2C_ERROR_NOT_IMPLEMENTED sempre.
  */
@@ -163,7 +164,7 @@ static I2cResult send_b0_interrupt(const I2cConfig *config, uint16_t addr, uint8
  *
  * @param config Ponteiro para a configuração ativa.
  * @param addr Endereço do slave de destino.
- * @param byte Byte que será transmitido.
+ * @param byte Ponteiro para o byte que será transmitido.
  *
  * @return I2C_OK se o envio terminou sem NACK.
  * @return I2C_ERROR_NACK se o slave não reconhecer endereço ou dado.
@@ -182,43 +183,43 @@ static I2cResult send_b1(const I2cConfig *config, uint16_t addr, uint8_t byte) {
         return I2C_ERROR_INVALID_CONFIG;
     }
 
-    while (UCB1STAT & UCBBUSY) {
-    }
+    while (UCB1STAT & UCBBUSY);
 
     UCB1I2CSA = addr;
     UCB1IFG &= ~UCNACKIFG;
 
     UCB1CTL1 |= UCTR | UCTXSTT;
 
-    while (!(UCB1IFG & UCTXIFG)) {
-        if (UCB1IFG & UCNACKIFG) {
-            UCB1CTL1 |= UCTXSTP;
-            while (UCB1CTL1 & UCTXSTP);
+    while (
+        !(UCB1IFG & UCTXIFG)    &&  // Espera o buffer esvaziar
+        !(UCB1IFG & UCNACKIFG)      // ou a flag do NACK
+    );
 
-            UCB1IFG &= ~UCNACKIFG;
-            return I2C_ERROR_NACK;
-        }
-    }
+    if (UCB1IFG & UCNACKIFG) {      // Se a resposta foi NACK
+        UCB1CTL1 |= UCTXSTP;        // Envia o STOP
+        while (UCB1CTL1 & UCTXSTP); // Espera chegar no receptor
 
-    UCB1TXBUF = byte;
-
-    while (UCB1CTL1 & UCTXSTT) {
-        if (UCB1IFG & UCNACKIFG) {
-            UCB1CTL1 |= UCTXSTP;
-            while (UCB1CTL1 & UCTXSTP);
-
-            UCB1IFG &= ~UCNACKIFG;
-            return I2C_ERROR_NACK;
-        }
-    }
-
-    UCB1CTL1 |= UCTXSTP;
-    while (UCB1CTL1 & UCTXSTP);
-
-    if (UCB1IFG & UCNACKIFG) {
         UCB1IFG &= ~UCNACKIFG;
-        return I2C_ERROR_NACK;
+        return I2C_ERROR_NACK;      // Retorna erro de NACK
     }
+
+    UCB1TXBUF = byte;               // Escreve o byte no buffer de tranmissão
+
+    while (
+        !(UCB1IFG & UCTXIFG)    &&  // Espera o buffer esvaziar (recebeu ACK e enviou o byte)
+        !(UCB1IFG & UCNACKIFG)      // ou a flag do NACK
+    );
+
+    if (UCB1IFG & UCNACKIFG) {      // Se a resposta foi NACK
+        UCB1CTL1 |= UCTXSTP;        // Envia o STOP
+        while (UCB1CTL1 & UCTXSTP); // Espera chegar no receptor
+
+        UCB1IFG &= ~UCNACKIFG;
+        return I2C_ERROR_NACK;      // Retorna erro de NACK
+    }
+    // Se a reposta foi ACK
+    UCB1CTL1 |= UCTXSTP;            // Envia o STOP
+    while (UCB1CTL1 & UCTXSTP);     // Espera ele chegar
 
     return I2C_OK;
 }
