@@ -1,40 +1,58 @@
 #include <msp430.h>
 #include <stdint.h>
-#include <stdbool.h>
 #include <i2c_lib.h>
 #include <lcd_lib.h>
+#include <stdbool.h>
 
-/*
- * Faz parte da lib que eu fiz
- * Testa a escrita de uma string no LCD, incluindo quebra de linha.
-*/
-int main(void) {
-    uint8_t addr;
+void main(void) {
     WDTCTL = WDTPW | WDTHOLD;
-
+    
     I2cHandle handle;
+    I2cConfig config;
+    uint8_t addr;
+    I2cResult i2c_result;
+    LCDResult lcd_result;
 
-    I2cConfig config = I2C_DEFAULT_MASTER_CONFIG();
-    config.use_internal_resistor = true;
+    config = (I2cConfig) {
+        .module_conf = (I2cModuleConfig) {
+            .kind = I2C_MODULE_B0
+        },
+        .role = (I2cRole) {
+            .kind = I2C_MASTER,
+            .data = (I2cRoleData) {
+                .master = {
+                    .clock = I2C_CLK_SMCLK,
+                    .clock_div = 10,
+                    .slave_addressing = I2C_ADDRESSING_7BIT,
+                }
+            }
+        },
+        .transfer_mode = I2C_TRANSFER_POLLING,
+        .timeout = I2C_TIMEOUT_SOFTWARE_CONFIG(20),
+        .use_internal_resistor = false,
+    };
 
-    I2cResult result = i2c_init(&handle, &config);
-    if (result != I2C_OK) return -1;
+    i2c_result = i2c_init(&handle, &config);
+    if (i2c_result != I2C_OK) return;
 
-    LCDResult lcd_result = get_lcd_address(&handle, &addr);
-    if (lcd_result != LCD_OK) return -1;
-
+    lcd_result = lcd_get_address(&handle, &addr);
+    if (lcd_result != LCD_OK) return;
+    
     lcd_result = lcd_init(&handle, addr);
-    if (lcd_result != LCD_OK) return -1;
+    if (lcd_result != LCD_OK) return;
 
-    lcd_result = lcd_clear_display(&handle, addr);
-    if (lcd_result != LCD_OK) return -1;
-    __delay_cycles(2000);
+    lcd_result = lcd_configure_display(
+        &handle,
+        addr,
+        &(DisplayConfig) {
+            .display = DISPLAY_ON,
+            .cursor = CURSOR_ON,
+            .blinking = BLINKING_ON,
+        }
+    );
+    if (lcd_result != LCD_OK) return;
 
-    lcd_result = lcd_addr_ddram(&handle, addr, 0x00);
-    if (lcd_result != LCD_OK) return -1;
-
-    lcd_result = lcd_write(&handle, addr, "Linha 1\nLinha 2");
-    if (lcd_result != LCD_OK) return -1;
+    lcd_write(&handle, addr, "Hello,\nWorld!");
 
     while (true) {
         __no_operation();
